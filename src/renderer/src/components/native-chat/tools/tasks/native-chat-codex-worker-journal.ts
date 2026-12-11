@@ -114,15 +114,14 @@ export function useCodexWorkerDispatchJournal(
   sessionId: string,
   target: RuntimeClientTarget,
   dispatchId: string,
-  isVisible: boolean,
-  showsReplyText = true
+  isVisible: boolean
 ) {
   const read = useStructuredAgentSessionRead({
     sessionId,
     target,
     isVisible,
     isViewed: false,
-    showsReplyText,
+    showsReplyText: true,
     showsPromptSuggestions: false
   })
   const journal = useMemo(

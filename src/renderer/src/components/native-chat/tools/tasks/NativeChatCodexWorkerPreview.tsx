@@ -1,13 +1,14 @@
 import { useContext, useMemo } from 'react'
 import { useBotTranscriptFollow } from '@/components/bots/use-bot-transcript-follow'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { normalizeSubagentState } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { nativeChatTranscriptOuterClass } from '../../appearance/native-chat-appearance-style'
 import { NativeChatLoadingCue } from '../../host-access/NativeChatLoadingCue'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
+import { NativeChatTurnActivityLine } from '../../messages/reasoning/NativeChatTurnActivityLine'
 import { NativeChatTranscriptColumn } from '../../NativeChatTranscriptColumn'
 import { NativeChatTranscriptViewport } from '../../NativeChatTranscriptViewport'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
@@ -170,84 +171,88 @@ function WorkerTranscript({
         onJump={jumpToLatest}
         memoryKey={`worker-preview:${dispatchId}:${childId ?? ''}`}
       >
-        <NativeChatTranscriptColumn ref={contentRef} className="flex flex-col gap-3 py-3">
-          {taskPrompt ? (
-            <NativeChatSubagentPrompt agentId={childId ?? dispatchId} prompt={taskPrompt} />
-          ) : null}
-          {rows.map(({ id, text, tools, groups }) => {
-            const dispatch = dispatchChildren?.get(id)
-            if (dispatch) {
+        <div className={nativeChatTranscriptOuterClass(false, true)}>
+          <NativeChatTranscriptColumn ref={contentRef}>
+            {taskPrompt ? (
+              <NativeChatSubagentPrompt agentId={childId ?? dispatchId} prompt={taskPrompt} />
+            ) : null}
+            {rows.map(({ id, text, tools, groups }) => {
+              const dispatch = dispatchChildren?.get(id)
+              if (dispatch) {
+                return (
+                  <NativeChatCodexDispatchChildRow
+                    key={id}
+                    rowId={id}
+                    preview={dispatch}
+                    target={target}
+                    isVisible={isVisible}
+                  />
+                )
+              }
               return (
-                <NativeChatCodexDispatchChildRow
-                  key={id}
-                  rowId={id}
-                  preview={dispatch}
-                  target={target}
-                  isVisible={isVisible}
-                />
+                <div key={id} data-native-chat-row={id}>
+                  {text ? (
+                    <NativeChatMarkdown
+                      rowKey={id}
+                      content={text}
+                      variant="document"
+                      renderCodeBlock={NativeChatCodeBlock}
+                      className="text-sm"
+                    />
+                  ) : null}
+                  {tools.length ? (
+                    <NativeChatToolRun
+                      blocks={tools}
+                      disclosureId={id}
+                      expandSignal={false}
+                      followsProse={Boolean(text)}
+                      activeTurnIsWorking={scopeWorking ? undefined : false}
+                    />
+                  ) : null}
+                  {groups.map((block) => (
+                    <NativeChatSubagentRun
+                      key={block.groupId}
+                      block={block}
+                      disclosureId={id}
+                      onOpenSubagent={openChild}
+                    />
+                  ))}
+                </div>
               )
-            }
-            return (
-              <div key={id} data-native-chat-row={id}>
-                {text ? (
-                  <NativeChatMarkdown
-                    rowKey={id}
-                    content={text}
-                    variant="document"
-                    renderCodeBlock={NativeChatCodeBlock}
-                    className="text-sm"
-                  />
-                ) : null}
-                {tools.length ? (
-                  <NativeChatToolRun
-                    blocks={tools}
-                    disclosureId={id}
-                    expandSignal={false}
-                    followsProse={Boolean(text)}
-                    activeTurnIsWorking={scopeWorking ? undefined : false}
-                  />
-                ) : null}
-                {groups.map((block) => (
-                  <NativeChatSubagentRun
-                    key={block.groupId}
-                    block={block}
-                    disclosureId={id}
-                    onOpenSubagent={openChild}
-                  />
-                ))}
-              </div>
-            )
-          })}
-          {heads.map(({ agentId, entry }) => (
-            <NativeChatSubagentHead
-              key={agentId}
-              agentId={agentId}
-              entry={entry}
-              onOpen={openChild}
-            />
-          ))}
-          {childReply ? (
-            <NativeChatMarkdown
-              content={childReply}
-              variant="document"
-              renderCodeBlock={NativeChatCodeBlock}
-              className="text-sm"
-            />
-          ) : null}
-          {read.state.status === 'idle' || read.state.status === 'loading' ? (
-            <NativeChatLoadingCue />
-          ) : read.state.status === 'error' || (!taskFound && read.state.hasOlder) ? (
-            <JournalUnavailable />
-          ) : scopeWorking ? (
-            <div
-              role="status"
-              className="flex items-center gap-2 text-sm text-chat-foreground-faint"
-            >
-              <LoadingSpinner className="size-3" />
-              {t('components.native-chat.status.working', 'Working…')}
-            </div>
-          ) : null}
-        </NativeChatTranscriptColumn>
+            })}
+            {heads.map(({ agentId, entry }) => (
+              <NativeChatSubagentHead
+                key={agentId}
+                agentId={agentId}
+                entry={entry}
+                onOpen={openChild}
+              />
+            ))}
+            {childReply ? (
+              <NativeChatMarkdown
+                content={childReply}
+                variant="document"
+                renderCodeBlock={NativeChatCodeBlock}
+                className="text-sm"
+              />
+            ) : null}
+            {read.state.status === 'idle' || read.state.status === 'loading' ? (
+              <NativeChatLoadingCue />
+            ) : read.state.status === 'error' || (!taskFound && read.state.hasOlder) ? (
+              <JournalUnavailable />
+            ) : scopeWorking ? (
+              <NativeChatTurnActivityLine
+                line={{
+                  thinking: false,
+                  stopping: false,
+                  activityText: null,
+                  waitingFor: null,
+                  reasoning: null
+                }}
+              />
+            ) : null}
+          </NativeChatTranscriptColumn>
+        </div>
       </NativeChatTranscriptViewport>
     </>
   )
@@ -276,12 +281,14 @@ export function NativeChatCodexWorkerPreview(props: PreviewProps): React.JSX.Ele
         onClose={props.onClose}
       />
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-        <NativeChatTranscriptColumn className="flex flex-col gap-3 py-3">
-          {preview.prompt ? (
-            <NativeChatSubagentPrompt agentId={worker.dispatchId} prompt={preview.prompt} />
-          ) : null}
-          <JournalUnavailable />
-        </NativeChatTranscriptColumn>
+        <div className={nativeChatTranscriptOuterClass(false, true)}>
+          <NativeChatTranscriptColumn>
+            {preview.prompt ? (
+              <NativeChatSubagentPrompt agentId={worker.dispatchId} prompt={preview.prompt} />
+            ) : null}
+            <JournalUnavailable />
+          </NativeChatTranscriptColumn>
+        </div>
       </div>
     </>
   )
