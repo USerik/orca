@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Bot } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -123,13 +124,15 @@ export function NativeChatSubagentRun({
   block,
   disclosureId,
   onOpenSubagent,
-  renderDetails
+  renderDetails,
+  renderChildren
 }: {
   block: NativeChatSubagentGroupBlock
   /** Remembers the reader's open/closed choice past this row's lifetime. */
   disclosureId?: string
   onOpenSubagent?: (agentId: string) => void
   renderDetails?: (agentId: string) => React.ReactNode
+  renderChildren?: (agentId: string) => React.ReactNode
 }): React.JSX.Element | null {
   // `t` changes with the UI language and its catalogs, so the derived words follow them.
   const t = useTranslate()
@@ -145,6 +148,7 @@ export function NativeChatSubagentRun({
         disclosureId={disclosureId}
         onOpen={onOpenSubagent}
         renderDetails={renderDetails}
+        renderChildren={renderChildren}
       />
     )
   }
@@ -169,6 +173,7 @@ export function NativeChatSubagentRun({
           disclosureId={disclosureId}
           onOpen={onOpenSubagent}
           renderDetails={renderDetails}
+          renderChildren={renderChildren}
         />
       }
     >
@@ -195,27 +200,31 @@ function NativeChatSubagentRows({
   block,
   disclosureId,
   onOpen,
-  renderDetails
+  renderDetails,
+  renderChildren
 }: {
   block: NativeChatSubagentGroupBlock
   disclosureId?: string
   onOpen?: (agentId: string) => void
   renderDetails?: (agentId: string) => React.ReactNode
+  renderChildren?: (agentId: string) => React.ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1">
       {block.agents.map((agent) => (
-        <NativeChatSubagentRow
-          key={agent.id}
-          agent={agent}
-          disclosureKey={
-            disclosureId === undefined
-              ? undefined
-              : `subagent:${disclosureId}:${block.groupId}:${agent.id}`
-          }
-          onOpen={onOpen}
-          renderDetails={renderDetails}
-        />
+        <Fragment key={agent.id}>
+          <NativeChatSubagentRow
+            agent={agent}
+            disclosureKey={
+              disclosureId === undefined
+                ? undefined
+                : `subagent:${disclosureId}:${block.groupId}:${agent.id}`
+            }
+            onOpen={onOpen}
+            renderDetails={renderDetails}
+          />
+          {renderChildren?.(agent.id)}
+        </Fragment>
       ))}
     </div>
   )

@@ -6,6 +6,7 @@ import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { NativeChatSubagentSheetHost } from '../../subagents/NativeChatSubagentSheetLayer'
 import { openNativeChatWorkerPreview } from '../../subagents/native-chat-open-subagent'
 import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
+import { NativeChatCodexWorkerInlineChildren } from './NativeChatCodexWorkerInlineChildren'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { describeLatestToolCall } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
@@ -98,6 +99,15 @@ export function NativeChatCodexWorkerRun({
           return <WorkerDetailText text={start.report.text} />
         }
         return start && target ? <WorkerDetail start={start} target={target} /> : undefined
+      }}
+      renderChildren={(id) => {
+        const start = starts.find(({ worker }) => worker.dispatchId === id)
+        return host && target && start ? (
+          <NativeChatCodexWorkerInlineChildren
+            paneKey={host.paneKey}
+            preview={{ ...start, target }}
+          />
+        ) : null
       }}
       onOpenSubagent={
         target
