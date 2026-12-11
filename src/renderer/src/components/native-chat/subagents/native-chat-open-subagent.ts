@@ -39,11 +39,10 @@ export type NativeChatPreviewWorker = Pick<
   | 'chatSessionId'
   | 'state'
   | 'pendingQuestion'
-  | 'startedAt'
   | 'settledAt'
   | 'progressNote'
   | 'summary'
->
+> & { startedAt?: number }
 
 export type NativeChatWorkerPreview = {
   worker: NativeChatPreviewWorker
