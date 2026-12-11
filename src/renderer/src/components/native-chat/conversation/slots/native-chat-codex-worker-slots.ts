@@ -100,10 +100,12 @@ export function nativeChatCodexWorkerSlots(
   if (codex.length === 0) {
     return slots
   }
-  const slotIndexById = new Map<string, number>()
+  const placementById = new Map<string, Placement>()
+  let turnKey: string | undefined
   for (const [index, slot] of slots.entries()) {
     if (slot.kind === 'message') {
-      slotIndexById.set(slot.message.id, index)
+      turnKey = slot.turnKey ?? turnKey
+      placementById.set(slot.message.id, { index, turnKey })
     }
   }
   const groups = new Map<string, { placement: Placement; starts: NativeChatCodexWorkerStart[] }>()
@@ -112,23 +114,21 @@ export function nativeChatCodexWorkerSlots(
     const start = explicit.get(worker.dispatchId)
     const timed = placementAtTime(slots, worker.startedAt)
     const handoff = handoffs.get(worker.chatSessionId!)
-    const handoffIndex = handoff && slotIndexById.get(handoff.id)
-    const handoffSlot = handoffIndex === undefined ? undefined : slots[handoffIndex]
-    // A handoff precedes the first adoption in its turn. Later tasks reuse the chat, not this row.
+    const handoffPlacement = handoff && placementById.get(handoff.id)
+    // Launch facts can be thread-scoped, and Dispatch start times can have second precision.
     const matchesHandoff =
       handoff &&
       !replaced.has(handoff.id) &&
-      handoffSlot &&
-      timed &&
-      handoffSlot.turnKey === timed.turnKey
+      handoffPlacement &&
+      ((handoffPlacement.turnKey !== undefined && handoffPlacement.turnKey === timed?.turnKey) ||
+        (handoff.timestamp !== null && Math.abs(handoff.timestamp - worker.startedAt) < 1_000))
     const receipt = start ?? (matchesHandoff ? handoff : undefined)
-    const index = receipt && slotIndexById.get(receipt.id)
-    const placement = index === undefined ? timed : { index, turnKey: slots[index]!.turnKey }
+    const receiptPlacement = receipt && placementById.get(receipt.id)
+    const placement = receiptPlacement ?? timed
     if (!placement) {
       continue
     }
-    const found =
-      receipt && index !== undefined && !receipt.mergedEvents?.length ? receipt : undefined
+    const found = receipt && receiptPlacement && !receipt.mergedEvents?.length ? receipt : undefined
     if (found) {
       replaced.add(found.id)
     }
