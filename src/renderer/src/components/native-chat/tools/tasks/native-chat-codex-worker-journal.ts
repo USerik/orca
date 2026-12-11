@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { readAgentJournalTurn } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { compareAgentJournalItems } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { projectStructuredItemToNativeChat } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -9,13 +10,11 @@ import {
   type NativeChatSubagentEntry
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-prose'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import type { NativeChatPreviewWorker } from '../../subagents/native-chat-open-subagent'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSessionRead } from '../../session/structured/read/use-structured-agent-session-read'
 
-export function codexWorkerSubagentEntry(
-  worker: OrchestrationSessionWorker
-): NativeChatSubagentEntry {
+export function codexWorkerSubagentEntry(worker: NativeChatPreviewWorker): NativeChatSubagentEntry {
   return {
     id: worker.dispatchId,
     label: worker.title,
@@ -31,7 +30,7 @@ export function codexWorkerSubagentEntry(
 }
 
 export function useCodexWorkerJournalTarget(
-  worker: OrchestrationSessionWorker,
+  worker: NativeChatPreviewWorker,
   coordinator: RuntimeClientTarget
 ): RuntimeClientTarget | null {
   const { host, hostEnvironmentId } = worker
@@ -59,14 +58,28 @@ export function codexWorkerDispatchJournal(
   )
   const turn =
     task && items.findLast((item) => readAgentJournalTurn(item.body)?.userItemId === task.itemId)
-  const turnId = readAgentJournalTurn(turn?.body)?.turnId
+  const lifecycle = readAgentJournalTurn(turn?.body)
+  const nextTurn =
+    turn &&
+    items.find(
+      (item) =>
+        compareAgentJournalItems(item, turn) > 0 &&
+        item.agentId === undefined &&
+        readAgentJournalTurn(item.body)?.turnId !== undefined &&
+        readAgentJournalTurn(item.body)?.turnId !== lifecycle?.turnId
+    )
   const prompt =
     task?.body.kind === 'message'
       ? agentMessageTranscriptText(task.body.blocks, task.body.from, task.shortened)
       : ''
   const turnItems = turn
-    ? items.filter(
-        (item) => item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turn.itemId
+    ? items.filter((item) =>
+        item.turnScope?.kind === 'turn'
+          ? item.turnScope.turnItemId === turn.itemId
+          : item.body.kind === 'agent-start' &&
+            item.agentId === undefined &&
+            compareAgentJournalItems(item, turn) > 0 &&
+            (!nextTurn || compareAgentJournalItems(item, nextTurn) < 0)
       )
     : []
   const rows = turnItems.flatMap((item) => {
@@ -75,7 +88,8 @@ export function codexWorkerDispatchJournal(
   })
   return {
     taskFound: task !== undefined,
-    turnId,
+    turnId: lifecycle?.turnId,
+    lifecycle,
     turnItemId: turn?.itemId,
     prompt,
     rows,
@@ -90,7 +104,9 @@ export function codexWorkerTranscriptRows(messages: readonly NativeChatMessage[]
       (block) => block.type === 'tool-call' || block.type === 'tool-result'
     )
     const groups = message.blocks.filter(isSubagentGroupBlock)
-    return text || tools.length || groups.length ? [{ id: message.id, text, tools, groups }] : []
+    return text || tools.length || groups.length || message.agentStartDispatchId
+      ? [{ id: message.id, text, tools, groups }]
+      : []
   })
 }
 

@@ -1,7 +1,7 @@
 // A Codex preview may only navigate children recorded in this dispatch's journal turn.
 
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { projectStructuredItemToNativeChat } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { projectStructuredAgentStartItem } from '../../../../../../shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { projectNativeChatTranscript } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import { subagentItemBlock } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import { nativeChatSubagentEntries } from '../../subagents/native-chat-subagent-scope'
@@ -12,7 +12,7 @@ export function codexWorkerSubagentTranscript(
 ) {
   const rosterParents = new Map<string, string>()
   const projected = turnItems.flatMap((item) => {
-    const message = projectStructuredItemToNativeChat(item)
+    const message = projectStructuredAgentStartItem(item)
     if (!message) {
       return []
     }

@@ -33,9 +33,18 @@ export function NativeChatCodexWorkerSheetHeader({
   const t = useTranslate()
   const host = useContext(NativeChatSubagentSheetHost)
   const workers = useNativeChatWorkers()
-  const { worker } = preview
-  const entries = useMemo(() => {
+  const { worker, parent } = preview
+  const ancestors: NativeChatWorkerPreview[] = []
+  for (let ancestor = parent; ancestor; ancestor = ancestor.parent) {
+    ancestors.unshift(ancestor)
+  }
+  const { entries, parents } = useMemo(() => {
     const byId = new Map([[worker.dispatchId, codexWorkerSubagentEntry(worker)]])
+    const parentById = new Map(transcript?.parents)
+    for (let child = preview; child.parent; child = child.parent) {
+      byId.set(child.parent.worker.dispatchId, codexWorkerSubagentEntry(child.parent.worker))
+      parentById.set(child.worker.dispatchId, child.parent.worker.dispatchId)
+    }
     for (const entry of workers) {
       if (
         entry.agent === 'codex' ||
@@ -47,8 +56,8 @@ export function NativeChatCodexWorkerSheetHeader({
     for (const [id, entry] of transcript?.entries ?? []) {
       byId.set(id, entry)
     }
-    return byId
-  }, [worker, workers, transcript])
+    return { entries: byId, parents: parentById }
+  }, [worker, workers, transcript, preview])
   function select(id: string | null): void {
     if (id === null) {
       onClose()
@@ -59,6 +68,11 @@ export function NativeChatCodexWorkerSheetHeader({
         ? codexWorkerChildPath(id, worker.dispatchId, transcript.parents)
         : []
       openNativeChatWorkerPreview(host.paneKey, { ...preview, childPath })
+      return
+    }
+    const ancestor = ancestors.find((entry) => entry.worker.dispatchId === id)
+    if (host && ancestor) {
+      openNativeChatWorkerPreview(host.paneKey, ancestor)
       return
     }
     const next = workers.find((entry) => entry.dispatchId === id)
@@ -72,10 +86,14 @@ export function NativeChatCodexWorkerSheetHeader({
   }
   return (
     <NativeChatSubagentSheetHeader
-      chain={[worker.dispatchId, ...(preview.childPath ?? [])]}
+      chain={[
+        ...ancestors.map((ancestor) => ancestor.worker.dispatchId),
+        worker.dispatchId,
+        ...(preview.childPath ?? [])
+      ]}
       entries={entries}
       subagentRows={transcript?.subagentRows ?? NO_SUBAGENT_ROWS}
-      parents={transcript?.parents}
+      parents={parents}
       onOpen={select}
       controls={{
         titleId,

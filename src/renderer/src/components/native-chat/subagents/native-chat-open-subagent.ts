@@ -30,12 +30,27 @@ export type NativeChatSubagentSheetControls = {
   showWaiting: (agentId: string | null) => void
 }
 
-/** The open subagent and, once its view has read its spawn chain, its parent (null: the main agent). */
+export type NativeChatPreviewWorker = Pick<
+  OrchestrationSessionWorker,
+  | 'dispatchId'
+  | 'title'
+  | 'host'
+  | 'hostEnvironmentId'
+  | 'chatSessionId'
+  | 'state'
+  | 'pendingQuestion'
+  | 'startedAt'
+  | 'settledAt'
+  | 'progressNote'
+  | 'summary'
+>
+
 export type NativeChatWorkerPreview = {
-  worker: OrchestrationSessionWorker
+  worker: NativeChatPreviewWorker
   target: RuntimeClientTarget
   prompt: string
   childPath?: readonly string[]
+  parent?: NativeChatWorkerPreview
 }
 
 export type NativeChatOpenSubagent = {
@@ -169,6 +184,10 @@ export function backFromNativeChatSubagent(paneKey: string): void {
   const preview = open?.workerPreview
   if (preview?.childPath?.length) {
     openNativeChatWorkerPreview(paneKey, { ...preview, childPath: preview.childPath.slice(0, -1) })
+    return
+  }
+  if (preview?.parent) {
+    openNativeChatWorkerPreview(paneKey, preview.parent)
     return
   }
   openNativeChatSubagent(paneKey, open?.parentId ?? null)

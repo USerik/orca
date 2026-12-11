@@ -31,6 +31,11 @@ import {
   useCodexWorkerJournalTarget
 } from './native-chat-codex-worker-journal'
 import { codexWorkerSubagentTranscript } from './native-chat-codex-worker-subagents'
+import {
+  codexDispatchChildActivity,
+  codexDispatchChildren
+} from './native-chat-codex-dispatch-children'
+import { NativeChatCodexDispatchChildRow } from './NativeChatCodexDispatchChildRow'
 import { NativeChatCodexWorkerSheetHeader } from './NativeChatCodexWorkerSheetHeader'
 
 type PreviewProps = {
@@ -63,12 +68,9 @@ function WorkerTranscript({
   const { dispatchId } = preview.worker
   const host = useContext(NativeChatSubagentSheetHost)
   const childId = preview.childPath?.at(-1)
-  const { prompt, turnItems, working, turnId, taskFound, read } = useCodexWorkerDispatchJournal(
-    sessionId,
-    target,
-    dispatchId,
-    isVisible
-  )
+  const journal = useCodexWorkerDispatchJournal(sessionId, target, dispatchId, isVisible)
+  const { prompt, turnItems, working, turnId, taskFound, read } = journal
+  const dispatchChildren = childId === undefined ? codexDispatchChildren(turnItems, preview) : null
   const transcript = useMemo(
     () => codexWorkerSubagentTranscript(turnItems, dispatchId),
     [turnItems, dispatchId]
@@ -86,7 +88,7 @@ function WorkerTranscript({
   const canStop =
     childId === undefined &&
     working &&
-    preview.worker.state === 'working' &&
+    (preview.parent !== undefined || preview.worker.state === 'working') &&
     read.readCurrent &&
     read.state.fence !== null &&
     Boolean(turnId)
@@ -133,7 +135,11 @@ function WorkerTranscript({
     <>
       <NativeChatCodexWorkerSheetHeader
         {...header}
-        preview={preview}
+        preview={
+          preview.parent
+            ? { ...preview, worker: codexDispatchChildActivity(preview.worker, journal) }
+            : preview
+        }
         transcript={transcript}
         stop={
           canStop && turnId ? (
@@ -168,36 +174,50 @@ function WorkerTranscript({
           {taskPrompt ? (
             <NativeChatSubagentPrompt agentId={childId ?? dispatchId} prompt={taskPrompt} />
           ) : null}
-          {rows.map(({ id, text, tools, groups }) => (
-            <div key={id} data-native-chat-row={id}>
-              {text ? (
-                <NativeChatMarkdown
-                  rowKey={id}
-                  content={text}
-                  variant="document"
-                  renderCodeBlock={NativeChatCodeBlock}
-                  className="text-sm"
+          {rows.map(({ id, text, tools, groups }) => {
+            const dispatch = dispatchChildren?.get(id)
+            if (dispatch) {
+              return (
+                <NativeChatCodexDispatchChildRow
+                  key={id}
+                  rowId={id}
+                  preview={dispatch}
+                  target={target}
+                  isVisible={isVisible}
                 />
-              ) : null}
-              {tools.length ? (
-                <NativeChatToolRun
-                  blocks={tools}
-                  disclosureId={id}
-                  expandSignal={false}
-                  followsProse={Boolean(text)}
-                  activeTurnIsWorking={scopeWorking ? undefined : false}
-                />
-              ) : null}
-              {groups.map((block) => (
-                <NativeChatSubagentRun
-                  key={block.groupId}
-                  block={block}
-                  disclosureId={id}
-                  onOpenSubagent={openChild}
-                />
-              ))}
-            </div>
-          ))}
+              )
+            }
+            return (
+              <div key={id} data-native-chat-row={id}>
+                {text ? (
+                  <NativeChatMarkdown
+                    rowKey={id}
+                    content={text}
+                    variant="document"
+                    renderCodeBlock={NativeChatCodeBlock}
+                    className="text-sm"
+                  />
+                ) : null}
+                {tools.length ? (
+                  <NativeChatToolRun
+                    blocks={tools}
+                    disclosureId={id}
+                    expandSignal={false}
+                    followsProse={Boolean(text)}
+                    activeTurnIsWorking={scopeWorking ? undefined : false}
+                  />
+                ) : null}
+                {groups.map((block) => (
+                  <NativeChatSubagentRun
+                    key={block.groupId}
+                    block={block}
+                    disclosureId={id}
+                    onOpenSubagent={openChild}
+                  />
+                ))}
+              </div>
+            )
+          })}
           {heads.map(({ agentId, entry }) => (
             <NativeChatSubagentHead
               key={agentId}

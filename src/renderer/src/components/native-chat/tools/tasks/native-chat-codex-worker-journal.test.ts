@@ -3,12 +3,17 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { createOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { codexDispatchChildren } from './native-chat-codex-dispatch-children'
 import { nativeChatSubagentHandoff } from '../../subagents/native-chat-subagent-handoff'
 import {
   codexWorkerChildPath,
   codexWorkerSubagentTranscript
 } from './native-chat-codex-worker-subagents'
-import { codexWorkerDispatchJournal } from './native-chat-codex-worker-journal'
+import {
+  codexWorkerDispatchJournal,
+  codexWorkerTranscriptRows
+} from './native-chat-codex-worker-journal'
 
 function task(dispatchId: string, prompt: string): AgentJournalItemBody {
   return {
@@ -185,4 +190,72 @@ it('assigns Codex child rosters and activity to their spawner inside the selecte
       subagentRows
     }).prompt
   ).toBe('Edit the story')
+})
+
+it('renders an Orca-launched child from the thread-scoped receipt of the selected task', () => {
+  const sessionId = createOrcaSessionId(() => 'a73829ba-3319-41af-bd40-e9374308d6f9')
+  const turn = (dispatchId: string): AgentJournalItemBody => ({
+    kind: 'turn',
+    turnId: dispatchId,
+    state: 'completed',
+    userItemId: `task-${dispatchId}`
+  })
+  const start = (dispatchId: string): AgentJournalItemBody => ({
+    kind: 'agent-start',
+    dispatchId,
+    worker: {
+      agent: 'codex',
+      name: 'Story helper',
+      party: { address: `dispatch:${dispatchId}`, orcaSessionId: sessionId, terminalHandle: null }
+    },
+    task: 'Write a short story.'
+  })
+  const records: [string, AgentJournalItemBody][] = [
+    ['task-first', task('first', 'Earlier dispatch')],
+    ['turn-first', turn('first')],
+    ['start-first-child', start('first-child')],
+    ['task-second', task('second', 'Selected dispatch')],
+    ['turn-second', turn('second')],
+    ['start-second-child', start('second-child')],
+    ['task-third', task('third', 'Later dispatch')],
+    ['turn-third', turn('third')],
+    ['start-third-child', start('third-child')]
+  ]
+  const items: AgentJournalRenderItem[] = records.map(([itemId, body], sequence) => ({
+    itemId,
+    body,
+    sequence,
+    observedAt: sequence,
+    revision: 1,
+    turnScope: { kind: 'thread' }
+  }))
+  const parent = {
+    worker: {
+      dispatchId: 'second',
+      title: 'Parent worker',
+      host: 'local',
+      chatSessionId: sessionId,
+      startedAt: 3,
+      settledAt: 6,
+      state: 'completed'
+    },
+    prompt: '',
+    target: { kind: 'environment', environmentId: 'worker-host' }
+  } as const
+  const { turnItems } = codexWorkerDispatchJournal(items, 'second')
+  const { conversation } = codexWorkerSubagentTranscript(turnItems, 'second')
+  expect(codexWorkerTranscriptRows(conversation).map((row) => row.id)).toEqual([
+    'start-second-child'
+  ])
+  expect([...codexDispatchChildren(turnItems, parent)]).toEqual([
+    [
+      'start-second-child',
+      expect.objectContaining({
+        parent,
+        target: parent.target,
+        prompt: 'Write a short story.',
+        worker: expect.objectContaining({ dispatchId: 'second-child', chatSessionId: sessionId })
+      })
+    ]
+  ])
 })
