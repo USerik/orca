@@ -3,6 +3,11 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { nativeChatSubagentHandoff } from '../../subagents/native-chat-subagent-handoff'
+import {
+  codexWorkerChildPath,
+  codexWorkerSubagentTranscript
+} from './native-chat-codex-worker-subagents'
 import { codexWorkerDispatchJournal } from './native-chat-codex-worker-journal'
 
 function task(dispatchId: string, prompt: string): AgentJournalItemBody {
@@ -80,4 +85,104 @@ it('scopes a reused Codex session to the selected dispatch, including its Stop t
   const unknown = codexWorkerDispatchJournal(journal, 'unknown')
   expect(unknown.turnId).toBeUndefined()
   expect(unknown.rows).toEqual([])
+})
+
+it('assigns Codex child rosters and activity to their spawner inside the selected dispatch', () => {
+  const journal: AgentJournalRenderItem[] = []
+  const add = (
+    itemId: string,
+    body: AgentJournalItemBody,
+    turnItemId?: string,
+    agentId?: string
+  ): void => {
+    journal.push({
+      itemId,
+      body,
+      revision: 1,
+      sequence: journal.length + 1,
+      observedAt: journal.length + 1,
+      ...(agentId ? { agentId } : {}),
+      ...(turnItemId ? { turnScope: { kind: 'turn', turnItemId } } : {})
+    })
+  }
+  const roster = (id: string, parentId?: string): AgentJournalItemBody => ({
+    kind: 'message',
+    role: 'system',
+    blocks: [
+      { type: 'text', text: `Kicked off subagent ${id}` },
+      {
+        type: 'subagent',
+        id,
+        parentId,
+        label: id,
+        state: 'working',
+        groupId: 'roster'
+      }
+    ]
+  })
+  add('first-prompt', task('first', 'Earlier dispatch'))
+  add('first-turn', {
+    kind: 'turn',
+    turnId: 'first',
+    userItemId: 'first-prompt',
+    state: 'completed'
+  })
+  add('old-roster', roster('earlier-agent'), 'first-turn')
+  add('second-prompt', task('second', 'Current dispatch'))
+  add('second-turn', {
+    kind: 'turn',
+    turnId: 'second',
+    userItemId: 'second-prompt',
+    state: 'running'
+  })
+  add('root-roster', roster('writer'), 'second-turn')
+  add('child-roster', roster('editor', 'writer'), 'second-turn')
+  add(
+    'editor-spawn',
+    {
+      kind: 'tool-call',
+      name: 'spawn_agent',
+      state: 'completed',
+      input: { agents: ['editor'], prompt: 'Edit the story' }
+    },
+    'second-turn',
+    'writer'
+  )
+  add(
+    'editor-command',
+    { kind: 'tool-call', name: 'shell', input: null, state: 'running' },
+    'second-turn',
+    'editor'
+  )
+
+  const { turnItems } = codexWorkerDispatchJournal(journal, 'second')
+  const { conversation, subagentRows, entries, parents } = codexWorkerSubagentTranscript(
+    turnItems,
+    'second'
+  )
+  expect([...entries.keys()]).toEqual(['writer', 'editor'])
+  expect(conversation.flatMap((row) => row.blocks)).toEqual([
+    expect.objectContaining({
+      type: 'subagent-group',
+      agents: [expect.objectContaining({ id: 'writer' })]
+    })
+  ])
+  expect(subagentRows.get('writer')?.[0]?.message.blocks).toEqual([
+    expect.objectContaining({
+      type: 'subagent-group',
+      agents: [expect.objectContaining({ id: 'editor' })]
+    })
+  ])
+  expect(subagentRows.get('editor')?.[0]?.message.blocks).toEqual([
+    expect.objectContaining({ type: 'tool-call', name: 'shell' })
+  ])
+  expect(codexWorkerChildPath('editor', 'second', parents)).toEqual(['writer', 'editor'])
+  expect(
+    nativeChatSubagentHandoff({
+      agentId: 'editor',
+      journalItems: turnItems,
+      conversation,
+      subagentRows
+    }).prompt
+  ).toBe('Edit the story')
 })

@@ -42,6 +42,7 @@ export function NativeChatSubagentSheetHeader({
   chain,
   entries,
   subagentRows,
+  parents,
   onOpen,
   controls,
   actions
@@ -51,6 +52,7 @@ export function NativeChatSubagentSheetHeader({
   /** Every subagent the session names, in roster order. */
   entries: ReadonlyMap<string, NativeChatSubagentEntry>
   subagentRows: ReadonlyMap<string, readonly NativeChatSubagentRow[]>
+  parents?: ReadonlyMap<string, string>
   onOpen: (agentId: string | null) => void
   controls: NativeChatSubagentSheetControls
   actions?: React.ReactNode
@@ -59,8 +61,8 @@ export function NativeChatSubagentSheetHeader({
   const unnamed = t('components.native-chat.subagents.unnamed', 'Subagent')
   const mainAgent = t('components.native-chat.subagents.mainAgent', 'Main agent')
   const items = useMemo(
-    () => nativeChatSubagentSwitcherItems(entries, subagentRows, unnamed),
-    [entries, subagentRows, unnamed]
+    () => nativeChatSubagentSwitcherItems(entries, subagentRows, unnamed, parents),
+    [entries, subagentRows, unnamed, parents]
   )
   const labelOf = (id: string): string => items.find((item) => item.id === id)?.label ?? unnamed
   const agentId = chain.at(-1)!

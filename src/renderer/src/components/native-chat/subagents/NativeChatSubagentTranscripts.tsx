@@ -192,7 +192,7 @@ export function NativeChatSubagentTranscripts({
         >
           {openSheet?.workerPreview ? (
             <NativeChatCodexWorkerPreview
-              key={openId}
+              key={openSheet.workerPreview.worker.dispatchId}
               preview={openSheet.workerPreview}
               isVisible={isVisible}
               titleId={titleId}

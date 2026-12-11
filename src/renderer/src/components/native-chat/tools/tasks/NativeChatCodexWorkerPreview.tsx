@@ -3,12 +3,11 @@ import { useBotTranscriptFollow } from '@/components/bots/use-bot-transcript-fol
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { normalizeSubagentState } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { NativeChatLoadingCue } from '../../host-access/NativeChatLoadingCue'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
-import { NativeChatEventOpenButton } from '../../messages/events/NativeChatEventOpenButton'
 import { NativeChatTranscriptColumn } from '../../NativeChatTranscriptColumn'
 import { NativeChatTranscriptViewport } from '../../NativeChatTranscriptViewport'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
@@ -18,16 +17,21 @@ import {
   openNativeChatWorkerPreview,
   type NativeChatWorkerPreview
 } from '../../subagents/native-chat-open-subagent'
+import { nativeChatSubagentHandoff } from '../../subagents/native-chat-subagent-handoff'
+import { nativeChatSubagentHeads } from '../../subagents/native-chat-subagent-scope'
+import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
+import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { NativeChatSubagentPrompt } from '../../subagents/NativeChatSubagentPrompt'
-import { NativeChatSubagentSheetHeader } from '../../subagents/NativeChatSubagentSheetHeader'
 import { NativeChatSubagentSheetHost } from '../../subagents/NativeChatSubagentSheetLayer'
 import { NativeChatToolRun } from '../runs/NativeChatToolRun'
 import { sayBackgroundTaskTranslated as sayTask } from './background-task-words-text'
 import {
-  codexWorkerSubagentEntry,
+  codexWorkerTranscriptRows,
   useCodexWorkerDispatchJournal,
   useCodexWorkerJournalTarget
 } from './native-chat-codex-worker-journal'
+import { codexWorkerSubagentTranscript } from './native-chat-codex-worker-subagents'
+import { NativeChatCodexWorkerSheetHeader } from './NativeChatCodexWorkerSheetHeader'
 
 type PreviewProps = {
   preview: NativeChatWorkerPreview
@@ -35,8 +39,6 @@ type PreviewProps = {
   titleId: string
   onClose: () => void
 }
-
-const NO_SUBAGENT_ROWS = new Map()
 
 function JournalUnavailable(): React.JSX.Element {
   const t = useTranslate()
@@ -50,70 +52,6 @@ function JournalUnavailable(): React.JSX.Element {
   )
 }
 
-function WorkerSheetHeader({
-  preview,
-  titleId,
-  onClose,
-  stop
-}: Omit<PreviewProps, 'isVisible'> & { stop?: React.ReactNode }): React.JSX.Element {
-  const t = useTranslate()
-  const host = useContext(NativeChatSubagentSheetHost)
-  const workers = useNativeChatWorkers()
-  const { worker } = preview
-  const entries = useMemo(() => {
-    const byId = new Map([[worker.dispatchId, codexWorkerSubagentEntry(worker)]])
-    for (const entry of workers) {
-      if (
-        entry.agent === 'codex' ||
-        (!entry.agent && entry.chatSessionId === worker.chatSessionId)
-      ) {
-        byId.set(entry.dispatchId, codexWorkerSubagentEntry(entry))
-      }
-    }
-    return byId
-  }, [worker, workers])
-  function select(id: string | null): void {
-    if (id === null) {
-      onClose()
-      return
-    }
-    const next = workers.find((entry) => entry.dispatchId === id)
-    if (host && next) {
-      openNativeChatWorkerPreview(host.paneKey, {
-        worker: next,
-        target: preview.target,
-        prompt: ''
-      })
-    }
-  }
-  return (
-    <NativeChatSubagentSheetHeader
-      chain={[worker.dispatchId]}
-      entries={entries}
-      subagentRows={NO_SUBAGENT_ROWS}
-      onOpen={select}
-      controls={{
-        titleId,
-        stop,
-        showWaiting: select,
-        waiting: worker.pendingQuestion ? worker.dispatchId : undefined
-      }}
-      actions={
-        <NativeChatEventOpenButton
-          name={t('components.native-chat.visualOpenInNewTab', 'Open in new tab')}
-          onOpen={() => {
-            void openOrchestrationDispatch(
-              `dispatch:${worker.dispatchId}`,
-              worker.title,
-              preview.target
-            )
-          }}
-        />
-      }
-    />
-  )
-}
-
 function WorkerTranscript({
   sessionId,
   target,
@@ -123,13 +61,30 @@ function WorkerTranscript({
 }: PreviewProps & { sessionId: string; target: RuntimeClientTarget }): React.JSX.Element {
   const t = useTranslate()
   const { dispatchId } = preview.worker
-  const { prompt, rows, working, turnId, taskFound, read } = useCodexWorkerDispatchJournal(
+  const host = useContext(NativeChatSubagentSheetHost)
+  const childId = preview.childPath?.at(-1)
+  const { prompt, turnItems, working, turnId, taskFound, read } = useCodexWorkerDispatchJournal(
     sessionId,
     target,
     dispatchId,
     isVisible
   )
+  const transcript = useMemo(
+    () => codexWorkerSubagentTranscript(turnItems, dispatchId),
+    [turnItems, dispatchId]
+  )
+  const { conversation, subagentRows, entries } = transcript
+  const child = childId === undefined ? undefined : entries.get(childId)
+  const messages =
+    childId === undefined
+      ? conversation
+      : (subagentRows.get(childId) ?? []).map(({ message }) => message)
+  const rows = codexWorkerTranscriptRows(messages)
+  const heads = nativeChatSubagentHeads(messages, subagentRows, entries, childId ?? null)
+  const scopeWorking =
+    childId === undefined ? working : child && normalizeSubagentState(child.state) === 'working'
   const canStop =
+    childId === undefined &&
     working &&
     preview.worker.state === 'working' &&
     read.readCurrent &&
@@ -150,13 +105,36 @@ function WorkerTranscript({
     forwardedGesture,
     showJump,
     jumpToLatest
-  } = useBotTranscriptFollow({ itemCount: rows.length, isWorking: working, isVisible })
-  const taskPrompt = prompt || preview.prompt
+  } = useBotTranscriptFollow({
+    itemCount: rows.length + heads.length,
+    isWorking: scopeWorking === true,
+    isVisible
+  })
+  const taskPrompt =
+    childId === undefined
+      ? prompt || preview.prompt
+      : nativeChatSubagentHandoff({
+          agentId: childId,
+          journalItems: turnItems,
+          conversation,
+          subagentRows
+        }).prompt
+  const childReply =
+    child && !scopeWorking && !rows.some((row) => row.text) ? child.lastMessage : undefined
+  function openChild(id: string): void {
+    if (host) {
+      openNativeChatWorkerPreview(host.paneKey, {
+        ...preview,
+        childPath: [...(preview.childPath ?? []), id]
+      })
+    }
+  }
   return (
     <>
-      <WorkerSheetHeader
+      <NativeChatCodexWorkerSheetHeader
         {...header}
         preview={preview}
+        transcript={transcript}
         stop={
           canStop && turnId ? (
             <Button
@@ -184,13 +162,13 @@ function WorkerTranscript({
         forwardedGesture={forwardedGesture}
         showJump={showJump}
         onJump={jumpToLatest}
-        memoryKey={`worker-preview:${dispatchId}`}
+        memoryKey={`worker-preview:${dispatchId}:${childId ?? ''}`}
       >
         <NativeChatTranscriptColumn ref={contentRef} className="flex flex-col gap-3 py-3">
           {taskPrompt ? (
-            <NativeChatSubagentPrompt agentId={dispatchId} prompt={taskPrompt} />
+            <NativeChatSubagentPrompt agentId={childId ?? dispatchId} prompt={taskPrompt} />
           ) : null}
-          {rows.map(({ id, text, tools }) => (
+          {rows.map(({ id, text, tools, groups }) => (
             <div key={id} data-native-chat-row={id}>
               {text ? (
                 <NativeChatMarkdown
@@ -207,16 +185,40 @@ function WorkerTranscript({
                   disclosureId={id}
                   expandSignal={false}
                   followsProse={Boolean(text)}
-                  activeTurnIsWorking={working ? undefined : false}
+                  activeTurnIsWorking={scopeWorking ? undefined : false}
                 />
               ) : null}
+              {groups.map((block) => (
+                <NativeChatSubagentRun
+                  key={block.groupId}
+                  block={block}
+                  disclosureId={id}
+                  onOpenSubagent={openChild}
+                />
+              ))}
             </div>
           ))}
+          {heads.map(({ agentId, entry }) => (
+            <NativeChatSubagentHead
+              key={agentId}
+              agentId={agentId}
+              entry={entry}
+              onOpen={openChild}
+            />
+          ))}
+          {childReply ? (
+            <NativeChatMarkdown
+              content={childReply}
+              variant="document"
+              renderCodeBlock={NativeChatCodeBlock}
+              className="text-sm"
+            />
+          ) : null}
           {read.state.status === 'idle' || read.state.status === 'loading' ? (
             <NativeChatLoadingCue />
           ) : read.state.status === 'error' || (!taskFound && read.state.hasOlder) ? (
             <JournalUnavailable />
-          ) : working ? (
+          ) : scopeWorking ? (
             <div
               role="status"
               className="flex items-center gap-2 text-sm text-chat-foreground-faint"
@@ -248,7 +250,11 @@ export function NativeChatCodexWorkerPreview(props: PreviewProps): React.JSX.Ele
     />
   ) : (
     <>
-      <WorkerSheetHeader preview={current} titleId={props.titleId} onClose={props.onClose} />
+      <NativeChatCodexWorkerSheetHeader
+        preview={current}
+        titleId={props.titleId}
+        onClose={props.onClose}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
         <NativeChatTranscriptColumn className="flex flex-col gap-3 py-3">
           {preview.prompt ? (

@@ -3,7 +3,11 @@ import { agentMessageTranscriptText } from '../../../../../../shared/agent-sessi
 import { readAgentJournalTurn } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { projectStructuredItemToNativeChat } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { NativeChatSubagentEntry } from '../../../../../../shared/native-chat/native-chat-types'
+import {
+  isSubagentGroupBlock,
+  type NativeChatMessage,
+  type NativeChatSubagentEntry
+} from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-prose'
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -60,23 +64,34 @@ export function codexWorkerDispatchJournal(
     task?.body.kind === 'message'
       ? agentMessageTranscriptText(task.body.blocks, task.body.from, task.shortened)
       : ''
-  const rows = turn
-    ? items.flatMap((item) => {
-        if (item.turnScope?.kind !== 'turn' || item.turnScope.turnItemId !== turn.itemId) {
-          return []
-        }
-        const message = projectStructuredItemToNativeChat(item)
-        if (!message || message.agentId || message.role !== 'assistant') {
-          return []
-        }
-        const text = nativeChatProseToMarkdown(message.blocks)
-        const tools = message.blocks.filter(
-          (block) => block.type === 'tool-call' || block.type === 'tool-result'
-        )
-        return text || tools.length ? [{ id: message.id, text, tools }] : []
-      })
+  const turnItems = turn
+    ? items.filter(
+        (item) => item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turn.itemId
+      )
     : []
-  return { taskFound: task !== undefined, turnId, turnItemId: turn?.itemId, prompt, rows }
+  const rows = turnItems.flatMap((item) => {
+    const message = projectStructuredItemToNativeChat(item)
+    return message && message.agentId === undefined ? codexWorkerTranscriptRows([message]) : []
+  })
+  return {
+    taskFound: task !== undefined,
+    turnId,
+    turnItemId: turn?.itemId,
+    prompt,
+    rows,
+    turnItems
+  }
+}
+
+export function codexWorkerTranscriptRows(messages: readonly NativeChatMessage[]) {
+  return messages.flatMap((message) => {
+    const text = message.role === 'assistant' ? nativeChatProseToMarkdown(message.blocks) : ''
+    const tools = message.blocks.filter(
+      (block) => block.type === 'tool-call' || block.type === 'tool-result'
+    )
+    const groups = message.blocks.filter(isSubagentGroupBlock)
+    return text || tools.length || groups.length ? [{ id: message.id, text, tools, groups }] : []
+  })
 }
 
 export function useCodexWorkerDispatchJournal(

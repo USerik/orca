@@ -35,6 +35,7 @@ export type NativeChatWorkerPreview = {
   worker: OrchestrationSessionWorker
   target: RuntimeClientTarget
   prompt: string
+  childPath?: readonly string[]
 }
 
 export type NativeChatOpenSubagent = {
@@ -72,7 +73,9 @@ export function openNativeChatWorkerPreview(
   preview: NativeChatWorkerPreview
 ): void {
   setOpenNativeChatSheet(paneKey, {
-    agentId: `orchestration-worker:${preview.worker.dispatchId}`,
+    agentId: `orchestration-worker:${preview.worker.dispatchId}${
+      preview.childPath?.length ? `:${JSON.stringify(preview.childPath)}` : ''
+    }`,
     parentId: null,
     workerPreview: preview
   })
@@ -162,7 +165,13 @@ export function noteNativeChatSubagentParent(
 
 /** Back from a subagent: to the subagent that spawned it, else to the main agent. */
 export function backFromNativeChatSubagent(paneKey: string): void {
-  openNativeChatSubagent(paneKey, openByPane.get(paneKey)?.parentId ?? null)
+  const open = openByPane.get(paneKey)
+  const preview = open?.workerPreview
+  if (preview?.childPath?.length) {
+    openNativeChatWorkerPreview(paneKey, { ...preview, childPath: preview.childPath.slice(0, -1) })
+    return
+  }
+  openNativeChatSubagent(paneKey, open?.parentId ?? null)
 }
 
 export function useNativeChatOpenSubagent(paneKey: string): NativeChatOpenSubagent | null {
