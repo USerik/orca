@@ -1,3 +1,4 @@
+import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
@@ -87,6 +88,7 @@ export function agentLaunchSurfaceFactory(
             : undefined)
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
+        view.noTab === true ||
         firstMessage !== undefined ||
         (withoutPrompt === true &&
           context.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) ===
@@ -111,6 +113,7 @@ export function agentLaunchSurfaceFactory(
         worktree: `id:${worktreeId}`,
         agent,
         person: callerTabPerson(context.callerScope),
+        ...(view.noTab ? { noTab: true } : {}),
         stampsActsFor: true,
         author: chatAuthorOf(context.callerScope),
         ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
@@ -156,6 +159,11 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       assertActive?.()
+      if (view.noTab) {
+        throw new AgentLaunchSurfaceUnavailableError(
+          'Chat setup failed. A launch without a tab cannot start a terminal.'
+        )
+      }
       const launchPreferences = toAgentLaunchPreferences(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
       // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
