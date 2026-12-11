@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { scopeCodexWorkerRoster } from './native-chat-codex-worker-roster'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { readAgentJournalTurn } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { compareAgentJournalItems } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
@@ -72,7 +73,7 @@ export function codexWorkerDispatchJournal(
     task?.body.kind === 'message'
       ? agentMessageTranscriptText(task.body.blocks, task.body.from, task.shortened)
       : ''
-  const turnItems = turn
+  const scoped = turn
     ? items.filter((item) =>
         item.turnScope?.kind === 'turn'
           ? item.turnScope.turnItemId === turn.itemId
@@ -82,7 +83,8 @@ export function codexWorkerDispatchJournal(
             (!nextTurn || compareAgentJournalItems(item, nextTurn) < 0)
       )
     : []
-  const rows = turnItems.flatMap((item) => {
+  const roster = turn ? scopeCodexWorkerRoster(items, turn, scoped) : undefined
+  const rows = scoped.flatMap((item) => {
     const message = projectStructuredItemToNativeChat(item)
     return message && message.agentId === undefined ? codexWorkerTranscriptRows([message]) : []
   })
@@ -93,7 +95,8 @@ export function codexWorkerDispatchJournal(
     turnItemId: turn?.itemId,
     prompt,
     rows,
-    turnItems
+    turnItems: roster?.items ?? scoped,
+    missingRoster: roster?.missingRoster ?? false
   }
 }
 

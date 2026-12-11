@@ -3,11 +3,9 @@ import {
   openNativeChatWorkerPreview,
   type NativeChatWorkerPreview
 } from '../../subagents/native-chat-open-subagent'
-import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
-import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { nativeChatSubagentHeads } from '../../subagents/native-chat-subagent-scope'
 import { NativeChatToolRunWindowContext } from '../runs/native-chat-tool-run-window-context'
-import { NativeChatCodexDispatchChildRow } from './NativeChatCodexDispatchChildRow'
+import { NativeChatCodexWorkerChildRows } from './NativeChatCodexWorkerChildRows'
 import { codexDispatchChildren } from './native-chat-codex-dispatch-children'
 import {
   codexWorkerTranscriptRows,
@@ -71,30 +69,14 @@ function InlineChildren({
   }
   return (
     <div className="ml-5 flex flex-col gap-1 border-l border-border/60 pl-2">
-      {rows.map(({ id, groups }) => {
-        const child = dispatches.get(id)
-        return child ? (
-          <NativeChatCodexDispatchChildRow
-            key={id}
-            rowId={id}
-            preview={child}
-            target={target}
-            isVisible={isVisible}
-          />
-        ) : (
-          groups.map((block) => (
-            <NativeChatSubagentRun
-              key={block.groupId}
-              block={block}
-              disclosureId={id}
-              onOpenSubagent={open}
-            />
-          ))
-        )
-      })}
-      {heads.map(({ agentId, entry }) => (
-        <NativeChatSubagentHead key={agentId} agentId={agentId} entry={entry} onOpen={open} />
-      ))}
+      <NativeChatCodexWorkerChildRows
+        rows={rows}
+        heads={heads}
+        dispatches={dispatches}
+        target={target}
+        isVisible={isVisible}
+        openChild={open}
+      />
     </div>
   )
 }

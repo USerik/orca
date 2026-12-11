@@ -20,8 +20,6 @@ import {
 } from '../../subagents/native-chat-open-subagent'
 import { nativeChatSubagentHandoff } from '../../subagents/native-chat-subagent-handoff'
 import { nativeChatSubagentHeads } from '../../subagents/native-chat-subagent-scope'
-import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
-import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { NativeChatSubagentPrompt } from '../../subagents/NativeChatSubagentPrompt'
 import { NativeChatSubagentSheetHost } from '../../subagents/NativeChatSubagentSheetLayer'
 import { NativeChatToolRun } from '../runs/NativeChatToolRun'
@@ -36,7 +34,9 @@ import {
   codexDispatchChildActivity,
   codexDispatchChildren
 } from './native-chat-codex-dispatch-children'
-import { NativeChatCodexDispatchChildRow } from './NativeChatCodexDispatchChildRow'
+import { NativeChatJournalOwnerContext } from '../../media/visuals/native-chat-visual-owner'
+import { NativeChatCodexWorkerChildRows } from './NativeChatCodexWorkerChildRows'
+import { useCodexWorkerPreviewHistory } from './use-codex-worker-preview-history'
 import { NativeChatCodexWorkerSheetHeader } from './NativeChatCodexWorkerSheetHeader'
 
 type PreviewProps = {
@@ -70,7 +70,9 @@ function WorkerTranscript({
   const host = useContext(NativeChatSubagentSheetHost)
   const childId = preview.childPath?.at(-1)
   const journal = useCodexWorkerDispatchJournal(sessionId, target, dispatchId, isVisible)
-  const { prompt, turnItems, working, turnId, taskFound, read } = journal
+  const { prompt, turnItems, working, turnId, read } = journal
+  const history = useCodexWorkerPreviewHistory(journal, dispatchId, isVisible)
+  const journalOwner = useMemo(() => ({ sessionId, target }), [sessionId, target])
   const dispatchChildren = childId === undefined ? codexDispatchChildren(turnItems, preview) : null
   const transcript = useMemo(
     () => codexWorkerSubagentTranscript(turnItems, dispatchId),
@@ -133,7 +135,7 @@ function WorkerTranscript({
     }
   }
   return (
-    <>
+    <NativeChatJournalOwnerContext.Provider value={journalOwner}>
       <NativeChatCodexWorkerSheetHeader
         {...header}
         preview={
@@ -176,21 +178,15 @@ function WorkerTranscript({
             {taskPrompt ? (
               <NativeChatSubagentPrompt agentId={childId ?? dispatchId} prompt={taskPrompt} />
             ) : null}
-            {rows.map(({ id, text, tools, groups }) => {
-              const dispatch = dispatchChildren?.get(id)
-              if (dispatch) {
-                return (
-                  <NativeChatCodexDispatchChildRow
-                    key={id}
-                    rowId={id}
-                    preview={dispatch}
-                    target={target}
-                    isVisible={isVisible}
-                  />
-                )
-              }
-              return (
-                <div key={id} data-native-chat-row={id}>
+            <NativeChatCodexWorkerChildRows
+              rows={rows}
+              heads={heads}
+              dispatches={dispatchChildren}
+              target={target}
+              isVisible={isVisible}
+              openChild={openChild}
+              renderActivity={({ id, text, tools }) => (
+                <>
                   {text ? (
                     <NativeChatMarkdown
                       rowKey={id}
@@ -209,25 +205,9 @@ function WorkerTranscript({
                       activeTurnIsWorking={scopeWorking ? undefined : false}
                     />
                   ) : null}
-                  {groups.map((block) => (
-                    <NativeChatSubagentRun
-                      key={block.groupId}
-                      block={block}
-                      disclosureId={id}
-                      onOpenSubagent={openChild}
-                    />
-                  ))}
-                </div>
-              )
-            })}
-            {heads.map(({ agentId, entry }) => (
-              <NativeChatSubagentHead
-                key={agentId}
-                agentId={agentId}
-                entry={entry}
-                onOpen={openChild}
-              />
-            ))}
+                </>
+              )}
+            />
             {childReply ? (
               <NativeChatMarkdown
                 content={childReply}
@@ -236,10 +216,17 @@ function WorkerTranscript({
                 className="text-sm"
               />
             ) : null}
-            {read.state.status === 'idle' || read.state.status === 'loading' ? (
+            {read.state.status === 'idle' || read.state.status === 'loading' || history.loading ? (
               <NativeChatLoadingCue />
-            ) : read.state.status === 'error' || (!taskFound && read.state.hasOlder) ? (
-              <JournalUnavailable />
+            ) : read.state.status === 'error' || !turnId || history.retry ? (
+              <>
+                <JournalUnavailable />
+                {history.retry ? (
+                  <Button type="button" variant="outline" size="xs" onClick={history.retry}>
+                    {t('common.retry', 'Retry')}
+                  </Button>
+                ) : null}
+              </>
             ) : scopeWorking ? (
               <NativeChatTurnActivityLine
                 line={{
@@ -254,7 +241,7 @@ function WorkerTranscript({
           </NativeChatTranscriptColumn>
         </div>
       </NativeChatTranscriptViewport>
-    </>
+    </NativeChatJournalOwnerContext.Provider>
   )
 }
 
