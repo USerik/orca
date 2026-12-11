@@ -22806,10 +22806,6 @@
         "harnessSwitched": "Сменился агент: {{from}} → {{to}}"
       },
       "codexWorkers": {
-        "count_one": "{{count}} исполнитель Codex",
-        "count_few": "{{count}} исполнителя Codex",
-        "count_many": "{{count}} исполнителей Codex",
-        "count_other": "{{count}} исполнителя Codex",
         "journalUnavailable": "Откройте чат Codex, чтобы посмотреть ход работы."
       },
       "composer": {

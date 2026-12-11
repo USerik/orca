@@ -112,6 +112,7 @@ export function nativeChatGroupedSlots(
     NativeChatTranscriptSlotsInput,
     | 'botChat'
     | 'workers'
+    | 'messages'
     | 'showCodexWorkers'
     | 'typography'
     | 'foldedRequestMail'
@@ -134,9 +135,7 @@ export function nativeChatGroupedSlots(
     }
   })
   if (!input.botChat) {
-    return input.showCodexWorkers
-      ? nativeChatCodexWorkerSlots(withQuestions, input.workers ?? [])
-      : withQuestions
+    return input.showCodexWorkers ? nativeChatCodexWorkerSlots(withQuestions, input) : withQuestions
   }
   return nativeChatBotChatFolds(withQuestions, input.workers ?? [], input)
 }

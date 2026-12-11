@@ -1,119 +1,120 @@
 import { useContext } from 'react'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { useTranslate } from '@/i18n/use-translate'
 import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
-import {
-  sessionWorkerLook,
-  sessionWorkerRestingLabel
-} from '@/lib/orchestration-session-worker-status'
-import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
-import { NativeChatEventOpenButton } from '../../messages/events/NativeChatEventOpenButton'
-import { NativeChatEventRow } from '../../messages/events/NativeChatEventRow'
-import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
-import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import type { NativeChatCodexWorkerStart } from '../../conversation/slots/native-chat-codex-worker-slots'
+import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { NativeChatSubagentSheetHost } from '../../subagents/NativeChatSubagentSheetLayer'
 import { openNativeChatWorkerPreview } from '../../subagents/native-chat-open-subagent'
+import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
+import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
+import { describeLatestToolCall } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
+import {
+  codexWorkerSubagentEntry,
+  useCodexWorkerDispatchJournal,
+  useCodexWorkerJournalTarget
+} from './native-chat-codex-worker-journal'
 
-const WORKER_BADGES = {
-  needsYou: 'needs-input',
-  working: 'running',
-  failed: 'failed',
-  idle: null
-} as const
-
-function CodexWorkerRow({
-  start: { message, worker },
+function WorkerDetail({
+  start: { worker },
   target
 }: {
   start: NativeChatCodexWorkerStart
-  target?: RuntimeClientTarget
+  target: RuntimeClientTarget
+}): React.JSX.Element | null {
+  const host = useCodexWorkerJournalTarget(worker, target)
+  return host && worker.chatSessionId ? (
+    <WorkerJournalDetail worker={worker} sessionId={worker.chatSessionId} target={host} />
+  ) : (
+    <WorkerDetailText text={codexWorkerSubagentEntry(worker).lastMessage ?? ''} />
+  )
+}
+
+function WorkerJournalDetail({
+  worker,
+  sessionId,
+  target
+}: {
+  worker: NativeChatCodexWorkerStart['worker']
+  sessionId: string
+  target: RuntimeClientTarget
 }): React.JSX.Element {
-  const t = useTranslate()
-  const host = useContext(NativeChatSubagentSheetHost)
-  const look = sessionWorkerLook(worker)
-  const status =
-    worker.state === 'working'
-      ? sessionWorkerRestingLabel(look, 'Claude')
-      : getWorktreeStatusLabel(look.status)
-  const badge = worker.state === 'completed' ? 'done' : WORKER_BADGES[look.group]
-  const prompt = agentMessageTranscriptText(message.blocks, message.from)
-  const detail = worker.summary || worker.progressNote || prompt
+  const { rows, working } = useCodexWorkerDispatchJournal(
+    sessionId,
+    target,
+    worker.dispatchId,
+    true
+  )
+  const call = working
+    ? rows
+        .findLast((row) =>
+          row.tools.some((tool) => tool.type === 'tool-call' && tool.state === 'running')
+        )
+        ?.tools.findLast((tool) => tool.type === 'tool-call' && tool.state === 'running')
+    : undefined
+  const operation = call?.type === 'tool-call' ? describeLatestToolCall(call) : ''
+  const text =
+    operation ||
+    rows.findLast((row) => row.text)?.text ||
+    codexWorkerSubagentEntry(worker).lastMessage ||
+    ''
+  return <WorkerDetailText text={text} />
+}
+
+function WorkerDetailText({ text }: { text: string }): React.JSX.Element {
   return (
-    <NativeChatEventRow
-      icon={<AgentTypeIcon agentType="codex" />}
-      badge={badge}
-      label={`${worker.title}, ${status}`}
-      timestamp={worker.startedAt}
-      disclosureKey={`codex-worker:${worker.dispatchId}`}
-      action={
-        target ? (
-          <NativeChatEventOpenButton
-            name={t('components.native-chat.backgroundTasks.openAgent', 'Open {{value0}}', {
-              value0: worker.title
-            })}
-            onOpen={() => {
-              if (host) {
-                openNativeChatWorkerPreview(host.paneKey, { worker, target, prompt })
-              } else {
-                void openOrchestrationDispatch(
-                  `dispatch:${worker.dispatchId}`,
-                  worker.title,
-                  target
-                )
-              }
-            }}
-          />
-        ) : null
-      }
-      details={
-        detail ? (
-          <NativeChatMarkdown
-            rowKey={message.id}
-            content={detail}
-            variant="document"
-            renderCodeBlock={NativeChatCodeBlock}
-            className="text-sm"
-          />
-        ) : null
-      }
-    >
-      <span className="text-chat-foreground">{worker.title}</span>
-      <span className="shrink-0 text-xs">{status}</span>
-    </NativeChatEventRow>
+    <NativeChatMarkdown
+      content={text}
+      variant="document"
+      renderCodeBlock={NativeChatCodeBlock}
+      className="text-sm"
+    />
   )
 }
 
 export function NativeChatCodexWorkerRun({
+  groupId,
   starts,
-  target
+  target: suppliedTarget
 }: {
+  groupId: string
   starts: readonly NativeChatCodexWorkerStart[]
   target?: RuntimeClientTarget
-}): React.JSX.Element {
-  const t = useTranslate()
-  const rows = starts.map((start) => (
-    <CodexWorkerRow key={start.worker.dispatchId} start={start} target={target} />
-  ))
-  if (rows.length === 1) {
-    return rows[0]!
-  }
-  const title = t('components.native-chat.codexWorkers.count', '{{count}} Codex workers', {
-    count: rows.length,
-    defaultValue_one: '{{count}} Codex worker'
-  })
+}): React.JSX.Element | null {
+  const host = useContext(NativeChatSubagentSheetHost)
+  const owner = useContext(NativeChatVisualOwnerContext)
+  const target = owner?.target ?? suppliedTarget
   return (
-    <NativeChatEventRow
-      icon={<AgentTypeIcon agentType="codex" />}
-      label={title}
-      disclosureKey={`codex-workers:${starts[0]!.worker.dispatchId}`}
-      chevronInline
-      detailsAreRows
-      details={rows}
-    >
-      <span className="text-chat-foreground">{title}</span>
-    </NativeChatEventRow>
+    <NativeChatSubagentRun
+      disclosureId={groupId}
+      block={{
+        type: 'subagent-group',
+        groupId,
+        agents: starts.map(({ worker }) => codexWorkerSubagentEntry(worker))
+      }}
+      renderDetails={
+        target
+          ? (id) => {
+              const start = starts.find(({ worker }) => worker.dispatchId === id)
+              return start ? <WorkerDetail start={start} target={target} /> : undefined
+            }
+          : undefined
+      }
+      onOpenSubagent={
+        target
+          ? (id) => {
+              const start = starts.find(({ worker }) => worker.dispatchId === id)
+              if (!start) {
+                return
+              }
+              if (host) {
+                openNativeChatWorkerPreview(host.paneKey, { ...start, target })
+              } else {
+                void openOrchestrationDispatch(`dispatch:${id}`, start.worker.title, target)
+              }
+            }
+          : undefined
+      }
+    />
   )
 }

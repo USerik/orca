@@ -2865,10 +2865,6 @@
         "notSentTo": "Not sent to",
         "paused": "{{bot}} is paused."
       },
-      "codexWorkers": {
-        "count_one": "{{count}} Codex worker",
-        "count_other": "{{count}} Codex workers"
-      },
       "composer": {
         "botCount_one": "{{count}} bot",
         "botCount_other": "{{count}} bots",

@@ -63,11 +63,13 @@ function subagentDetails(
 function NativeChatSubagentRow({
   agent,
   disclosureKey,
-  onOpen
+  onOpen,
+  renderDetails
 }: {
   agent: NativeChatSubagentEntry
   disclosureKey?: string
   onOpen?: (agentId: string) => void
+  renderDetails?: (agentId: string) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const state = normalizeSubagentState(agent.state)
@@ -90,7 +92,8 @@ function NativeChatSubagentRow({
       timestamp={agent.startedAt ?? null}
       disclosureKey={disclosureKey}
       details={
-        details ? (
+        renderDetails?.(agent.id) ??
+        (details ? (
           <>
             {details.text ? <p>{details.text}</p> : null}
             {details.result ? (
@@ -105,7 +108,7 @@ function NativeChatSubagentRow({
               <p className="text-xs text-chat-foreground-faint">{details.facts}</p>
             ) : null}
           </>
-        ) : null
+        ) : null)
       }
     >
       <span className="text-chat-foreground">{agent.label}</span>
@@ -119,12 +122,14 @@ function NativeChatSubagentRow({
 export function NativeChatSubagentRun({
   block,
   disclosureId,
-  onOpenSubagent
+  onOpenSubagent,
+  renderDetails
 }: {
   block: NativeChatSubagentGroupBlock
   /** Remembers the reader's open/closed choice past this row's lifetime. */
   disclosureId?: string
   onOpenSubagent?: (agentId: string) => void
+  renderDetails?: (agentId: string) => React.ReactNode
 }): React.JSX.Element | null {
   // `t` changes with the UI language and its catalogs, so the derived words follow them.
   const t = useTranslate()
@@ -135,7 +140,12 @@ export function NativeChatSubagentRun({
   if (header.total === 1) {
     // One row either way, and its name says more than "1 subagent".
     return (
-      <NativeChatSubagentRows block={block} disclosureId={disclosureId} onOpen={onOpenSubagent} />
+      <NativeChatSubagentRows
+        block={block}
+        disclosureId={disclosureId}
+        onOpen={onOpenSubagent}
+        renderDetails={renderDetails}
+      />
     )
   }
   const { working, headline, verdict, alertState, alert, clockStartedAt } = header
@@ -154,7 +164,12 @@ export function NativeChatSubagentRun({
       detailsAreRows
       chevronInline
       details={
-        <NativeChatSubagentRows block={block} disclosureId={disclosureId} onOpen={onOpenSubagent} />
+        <NativeChatSubagentRows
+          block={block}
+          disclosureId={disclosureId}
+          onOpen={onOpenSubagent}
+          renderDetails={renderDetails}
+        />
       }
     >
       <span className="text-chat-foreground">{headline}</span>
@@ -179,11 +194,13 @@ export function NativeChatSubagentRun({
 function NativeChatSubagentRows({
   block,
   disclosureId,
-  onOpen
+  onOpen,
+  renderDetails
 }: {
   block: NativeChatSubagentGroupBlock
   disclosureId?: string
   onOpen?: (agentId: string) => void
+  renderDetails?: (agentId: string) => React.ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1">
@@ -197,6 +214,7 @@ function NativeChatSubagentRows({
               : `subagent:${disclosureId}:${block.groupId}:${agent.id}`
           }
           onOpen={onOpen}
+          renderDetails={renderDetails}
         />
       ))}
     </div>

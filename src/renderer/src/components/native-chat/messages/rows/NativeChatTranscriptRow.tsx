@@ -132,9 +132,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     codexWorkerStarts
   } = slot
   // Rows drawn from the slot's own list: a note cluster's or a fold's members.
-  const members = itemNotes ??
-    updates ??
-    codexWorkerStarts?.map((start) => start.message) ?? [message]
+  const members = itemNotes ?? updates ?? [message]
   const deliveryNotice = context.deliveryNotices?.get(message.id)
   const predecessors = context.taskListPredecessors.get(message.id)
   const expanded = turnKey ? context.expandedTurnIds.has(turnKey) : undefined
@@ -195,7 +193,11 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
       {!slot.drawsMessage ? null : codexWorkerStarts ? (
-        <NativeChatCodexWorkerRun starts={codexWorkerStarts} target={runtimeContext?.target} />
+        <NativeChatCodexWorkerRun
+          groupId={message.id}
+          starts={codexWorkerStarts}
+          target={runtimeContext?.target}
+        />
       ) : updates ? (
         <NativeChatBotUpdateFold
           updates={updates}

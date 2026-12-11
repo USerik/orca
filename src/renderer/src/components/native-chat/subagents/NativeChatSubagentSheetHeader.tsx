@@ -43,7 +43,8 @@ export function NativeChatSubagentSheetHeader({
   entries,
   subagentRows,
   onOpen,
-  controls
+  controls,
+  actions
 }: {
   /** The spawn chain down to the open subagent, outermost first. */
   chain: readonly string[]
@@ -52,6 +53,7 @@ export function NativeChatSubagentSheetHeader({
   subagentRows: ReadonlyMap<string, readonly NativeChatSubagentRow[]>
   onOpen: (agentId: string | null) => void
   controls: NativeChatSubagentSheetControls
+  actions?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const unnamed = t('components.native-chat.subagents.unnamed', 'Subagent')
@@ -188,6 +190,7 @@ export function NativeChatSubagentSheetHeader({
         </div>
         <div className="flex h-6 shrink-0 items-center gap-1">
           {controls.stop}
+          {actions}
           <Button
             {...{ [NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE]: '' }}
             type="button"
