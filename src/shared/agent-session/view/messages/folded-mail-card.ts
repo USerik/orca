@@ -125,6 +125,62 @@ function extractMessageType(text: string, subjectStart: number): string | null {
   return match?.[1] ?? null
 }
 
+/** A standalone, successful completion notice that a worker row can display in full. */
+export function successfulWorkerMailReport(
+  blocks: readonly NativeChatBlock[],
+  from: AgentMessageSource,
+  shortened: boolean
+): { dispatchId: string; taskId: string; runId: string; from: string; text: string } | null {
+  const notice = from.orchestration
+  const block = blocks[0]
+  if (
+    shortened ||
+    notice?.message !== 'mail-notice' ||
+    notice.messages.length !== 1 ||
+    blocks.length !== 1 ||
+    block?.type !== 'text'
+  ) {
+    return null
+  }
+  const mail = notice.messages[0]!
+  const content = mail.content
+  const text = block.text
+  if (!content || extractMessageType(text, content.subject[0]) !== 'worker_done') {
+    return null
+  }
+  const subject = sliceRange(text, content.subject, text.length, false)
+  const body = sliceRange(text, content.body, text.length, false)
+  const payload = sliceRange(text, content.payload, text.length, false)
+  if (!subject || !body || !payload) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(payload)
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Object.keys(parsed).length === 3 &&
+      'dispatchId' in parsed &&
+      typeof parsed.dispatchId === 'string' &&
+      'taskId' in parsed &&
+      typeof parsed.taskId === 'string' &&
+      'outcome' in parsed &&
+      parsed.outcome === 'succeeded'
+    ) {
+      return {
+        taskId: parsed.taskId,
+        dispatchId: parsed.dispatchId,
+        runId: mail.runId,
+        from: mail.from,
+        text: `${subject}\n\n${body}`
+      }
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
 function formatMessageTypeLabel(type: string | null): string | null {
   if (!type) {
     return null

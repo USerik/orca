@@ -1,6 +1,7 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
+import { successfulWorkerMailReport } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
@@ -13,9 +14,47 @@ export type NativeChatCodexWorkerStart = {
   worker: OrchestrationSessionWorker
   prompt: string
   receipt?: NativeChatMessage
+  report?: { messageIds: string[]; text: string }
 }
 
 type Placement = { index: number; turnKey: string | undefined }
+
+function foldWorkerReport(
+  message: NativeChatMessage,
+  drawnWorkers: ReadonlyMap<string, NativeChatCodexWorkerStart>
+): boolean {
+  if (message.role !== 'user' || !message.from || message.queued) {
+    return false
+  }
+  const report = successfulWorkerMailReport(
+    message.blocks,
+    message.from,
+    message.shortened === true
+  )
+  const start = report && drawnWorkers.get(report.dispatchId)
+  if (!report || !start || start.report) {
+    return false
+  }
+  const { worker } = start
+  const sender = message.from.senders.find(({ party }) => party.address === report.from)
+  if (
+    worker.state !== 'completed' ||
+    worker.taskId !== report.taskId ||
+    worker.runId !== report.runId ||
+    message.mergedEvents?.some((event) => event.agentStartDispatchId !== report.dispatchId) ||
+    !sender ||
+    (sender.party.orcaSessionId !== worker.chatSessionId &&
+      report.from !== worker.address &&
+      report.from !== `dispatch:${worker.dispatchId}`)
+  ) {
+    return false
+  }
+  start.report = {
+    messageIds: [message.id, ...(message.mergedEvents ?? []).map((event) => event.id)],
+    text: report.text
+  }
+  return true
+}
 
 function placementAtTime(
   slots: readonly NativeChatTranscriptSlot[],
@@ -109,6 +148,7 @@ export function nativeChatCodexWorkerSlots(
     }
   }
   const groups = new Map<string, { placement: Placement; starts: NativeChatCodexWorkerStart[] }>()
+  const drawnWorkers = new Map<string, NativeChatCodexWorkerStart>()
   const replaced = new Set<string>()
   for (const worker of codex) {
     const start = explicit.get(worker.dispatchId)
@@ -134,11 +174,13 @@ export function nativeChatCodexWorkerSlots(
     }
     const groupId = `codex-workers:${placement.turnKey ?? worker.dispatchId}`
     const prompt = start ? agentMessageTranscriptText(start.blocks, start.from) : ''
+    const entry = { worker, prompt, receipt: found }
+    drawnWorkers.set(worker.dispatchId, entry)
     const group = groups.get(groupId)
     if (group) {
-      group.starts.push({ worker, prompt, receipt: found })
+      group.starts.push(entry)
     } else {
-      groups.set(groupId, { placement, starts: [{ worker, prompt, receipt: found }] })
+      groups.set(groupId, { placement, starts: [entry] })
     }
   }
   if (groups.size === 0) {
@@ -153,7 +195,11 @@ export function nativeChatCodexWorkerSlots(
   const result: NativeChatTranscriptSlot[] = []
   for (const [index, slot] of slots.entries()) {
     result.push(...(insertions.get(index) ?? []))
-    if (slot.kind !== 'message' || !replaced.has(slot.message.id)) {
+    if (
+      slot.kind !== 'message' ||
+      (!replaced.has(slot.message.id) &&
+        !(slot.drawsMessage && foldWorkerReport(slot.message, drawnWorkers)))
+    ) {
       result.push(slot)
     } else if (slot.status || slot.receipt || slot.turnDiff || slot.openedPullRequests) {
       const rest = { ...slot, drawsMessage: false, folded: true }

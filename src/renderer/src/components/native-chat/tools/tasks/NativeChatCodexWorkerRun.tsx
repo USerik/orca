@@ -92,14 +92,13 @@ export function NativeChatCodexWorkerRun({
         groupId,
         agents: starts.map(({ worker }) => codexWorkerSubagentEntry(worker))
       }}
-      renderDetails={
-        target
-          ? (id) => {
-              const start = starts.find(({ worker }) => worker.dispatchId === id)
-              return start ? <WorkerDetail start={start} target={target} /> : undefined
-            }
-          : undefined
-      }
+      renderDetails={(id) => {
+        const start = starts.find(({ worker }) => worker.dispatchId === id)
+        if (start?.report) {
+          return <WorkerDetailText text={start.report.text} />
+        }
+        return start && target ? <WorkerDetail start={start} target={target} /> : undefined
+      }}
       onOpenSubagent={
         target
           ? (id) => {
