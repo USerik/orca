@@ -2,6 +2,8 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import type { OrchestrationSessionWorker } from '../../../../../shared/orchestration-session-workers'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** Marks the pane's subagent sheet, the one dialog whose Esc goes back a level. */
 export const NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE = 'data-native-chat-subagent-sheet'
@@ -29,7 +31,17 @@ export type NativeChatSubagentSheetControls = {
 }
 
 /** The open subagent and, once its view has read its spawn chain, its parent (null: the main agent). */
-export type NativeChatOpenSubagent = { agentId: string; parentId: string | null }
+export type NativeChatWorkerPreview = {
+  worker: OrchestrationSessionWorker
+  target: RuntimeClientTarget
+  prompt: string
+}
+
+export type NativeChatOpenSubagent = {
+  agentId: string
+  parentId: string | null
+  workerPreview?: NativeChatWorkerPreview
+}
 
 const openByPane = new Map<string, NativeChatOpenSubagent>()
 // What had focus when the sheet opened, to hand it back on close; 'prompt': the pane's waiting prompt. Held weakly:
@@ -52,19 +64,35 @@ function publish(): void {
 
 /** `paneKey` is the chat's status pane key; null returns the pane to its main agent. */
 export function openNativeChatSubagent(paneKey: string, agentId: string | null): void {
+  setOpenNativeChatSheet(paneKey, agentId === null ? null : { agentId, parentId: null })
+}
+
+export function openNativeChatWorkerPreview(
+  paneKey: string,
+  preview: NativeChatWorkerPreview
+): void {
+  setOpenNativeChatSheet(paneKey, {
+    agentId: `orchestration-worker:${preview.worker.dispatchId}`,
+    parentId: null,
+    workerPreview: preview
+  })
+}
+
+function setOpenNativeChatSheet(paneKey: string, view: NativeChatOpenSubagent | null): void {
+  const agentId = view?.agentId ?? null
   if ((openByPane.get(paneKey)?.agentId ?? null) === agentId) {
     return
   }
   if (promptFocusByPane.get(paneKey) !== agentId) {
     promptFocusByPane.delete(paneKey)
   }
-  if (agentId === null) {
+  if (view === null) {
     openByPane.delete(paneKey)
   } else {
     if (!openByPane.has(paneKey) && document.activeElement) {
       openerByPane.set(paneKey, new WeakRef(document.activeElement))
     }
-    openByPane.set(paneKey, { agentId, parentId: null })
+    openByPane.set(paneKey, view)
   }
   publish()
 }

@@ -24457,6 +24457,11 @@
       },
       "steer": {
         "unread": "Steer · waiting to be read"
+      },
+      "codexWorkers": {
+        "count_one": "{{count}} Codex worker",
+        "count_other": "{{count}} Codex workers",
+        "journalUnavailable": "Open the Codex chat to view its activity."
       }
     },
     "tab": {
