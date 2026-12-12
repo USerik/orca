@@ -1,4 +1,5 @@
 import { useContext, useMemo } from 'react'
+import type { AgentSessionExecutionOptions } from '../../../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
 import { NativeChatEventOpenButton } from '../../messages/events/NativeChatEventOpenButton'
@@ -22,13 +23,15 @@ export function NativeChatCodexWorkerSheetHeader({
   titleId,
   onClose,
   stop,
-  transcript
+  transcript,
+  options
 }: {
   preview: NativeChatWorkerPreview
   titleId: string
   onClose: () => void
   stop?: React.ReactNode
   transcript?: ReturnType<typeof codexWorkerSubagentTranscript>
+  options?: AgentSessionExecutionOptions
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useContext(NativeChatSubagentSheetHost)
@@ -39,7 +42,7 @@ export function NativeChatCodexWorkerSheetHeader({
     ancestors.unshift(ancestor)
   }
   const { entries, parents } = useMemo(() => {
-    const byId = new Map([[worker.dispatchId, codexWorkerSubagentEntry(worker)]])
+    const byId = new Map<string, ReturnType<typeof codexWorkerSubagentEntry>>()
     const parentById = new Map(transcript?.parents)
     for (let child = preview; child.parent; child = child.parent) {
       byId.set(child.parent.worker.dispatchId, codexWorkerSubagentEntry(child.parent.worker))
@@ -53,11 +56,12 @@ export function NativeChatCodexWorkerSheetHeader({
         byId.set(entry.dispatchId, codexWorkerSubagentEntry(entry))
       }
     }
+    byId.set(worker.dispatchId, codexWorkerSubagentEntry(worker, options))
     for (const [id, entry] of transcript?.entries ?? []) {
       byId.set(id, entry)
     }
     return { entries: byId, parents: parentById }
-  }, [worker, workers, transcript, preview])
+  }, [worker, workers, transcript, preview, options])
   function select(id: string | null): void {
     if (id === null) {
       onClose()

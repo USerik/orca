@@ -1,4 +1,7 @@
 import { useContext } from 'react'
+import type { NativeChatSubagentEntry } from '../../../../../../shared/native-chat/native-chat-types'
+import { subagentEntryRunsOn } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import { sayNativeChatSessionOptionTranslated as sayOption } from '../../session/options/controls/native-chat-session-option-labels-text'
 import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatCodexWorkerStart } from '../../conversation/slots/native-chat-codex-worker-slots'
@@ -17,7 +20,7 @@ import {
 } from './native-chat-codex-worker-journal'
 
 function WorkerDetail({
-  start: { worker },
+  start: { worker, report },
   target
 }: {
   start: NativeChatCodexWorkerStart
@@ -25,22 +28,29 @@ function WorkerDetail({
 }): React.JSX.Element | null {
   const host = useCodexWorkerJournalTarget(worker, target)
   return host && worker.chatSessionId ? (
-    <WorkerJournalDetail worker={worker} sessionId={worker.chatSessionId} target={host} />
+    <WorkerJournalDetail
+      worker={worker}
+      sessionId={worker.chatSessionId}
+      target={host}
+      report={report}
+    />
   ) : (
-    <WorkerDetailText text={codexWorkerSubagentEntry(worker).lastMessage ?? ''} />
+    <WorkerDetailText text={report?.text ?? codexWorkerSubagentEntry(worker).lastMessage ?? ''} />
   )
 }
 
 function WorkerJournalDetail({
   worker,
   sessionId,
-  target
+  target,
+  report
 }: {
   worker: NativeChatCodexWorkerStart['worker']
   sessionId: string
   target: RuntimeClientTarget
+  report: NativeChatCodexWorkerStart['report']
 }): React.JSX.Element {
-  const { rows, working } = useCodexWorkerDispatchJournal(
+  const { rows, working, options } = useCodexWorkerDispatchJournal(
     sessionId,
     target,
     worker.dispatchId,
@@ -54,22 +64,32 @@ function WorkerJournalDetail({
         ?.tools.findLast((tool) => tool.type === 'tool-call' && tool.state === 'running')
     : undefined
   const operation = call?.type === 'tool-call' ? describeLatestToolCall(call) : ''
+  const entry = codexWorkerSubagentEntry(worker, options)
   const text =
-    operation ||
-    rows.findLast((row) => row.text)?.text ||
-    codexWorkerSubagentEntry(worker).lastMessage ||
-    ''
-  return <WorkerDetailText text={text} />
+    report?.text ?? (operation || rows.findLast((row) => row.text)?.text || entry.lastMessage || '')
+  return <WorkerDetailText text={text} entry={entry} />
 }
 
-function WorkerDetailText({ text }: { text: string }): React.JSX.Element {
+function WorkerDetailText({
+  text,
+  entry
+}: {
+  text: string
+  entry?: NativeChatSubagentEntry
+}): React.JSX.Element {
+  const model = entry ? subagentEntryRunsOn(entry, sayOption) : null
   return (
-    <NativeChatMarkdown
-      content={text}
-      variant="document"
-      renderCodeBlock={NativeChatCodeBlock}
-      className="text-sm"
-    />
+    <>
+      {model ? <p className="text-xs text-chat-foreground-faint">{model}</p> : null}
+      {text ? (
+        <NativeChatMarkdown
+          content={text}
+          variant="document"
+          renderCodeBlock={NativeChatCodeBlock}
+          className="text-sm"
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -95,10 +115,10 @@ export function NativeChatCodexWorkerRun({
       }}
       renderDetails={(id) => {
         const start = starts.find(({ worker }) => worker.dispatchId === id)
-        if (start?.report) {
-          return <WorkerDetailText text={start.report.text} />
+        if (start && target) {
+          return <WorkerDetail start={start} target={target} />
         }
-        return start && target ? <WorkerDetail start={start} target={target} /> : undefined
+        return start?.report ? <WorkerDetailText text={start.report.text} /> : undefined
       }}
       renderChildren={(id) => {
         const start = starts.find(({ worker }) => worker.dispatchId === id)

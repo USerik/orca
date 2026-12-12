@@ -3,7 +3,11 @@ import { scopeCodexWorkerRoster } from './native-chat-codex-worker-roster'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { readAgentJournalTurn } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { compareAgentJournalItems } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { projectStructuredItemToNativeChat } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   isSubagentGroupBlock,
@@ -15,11 +19,16 @@ import type { NativeChatPreviewWorker } from '../../subagents/native-chat-open-s
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSessionRead } from '../../session/structured/read/use-structured-agent-session-read'
 
-export function codexWorkerSubagentEntry(worker: NativeChatPreviewWorker): NativeChatSubagentEntry {
+export function codexWorkerSubagentEntry(
+  worker: NativeChatPreviewWorker,
+  options?: AgentJournalSubmission['options']
+): NativeChatSubagentEntry {
   return {
     id: worker.dispatchId,
     label: worker.title,
     agentType: 'Codex',
+    model: options?.model,
+    effort: options?.effort,
     state: worker.state,
     startedAt: worker.startedAt,
     settledAt: worker.settledAt ?? undefined,
@@ -48,7 +57,8 @@ export function useCodexWorkerJournalTarget(
 
 export function codexWorkerDispatchJournal(
   items: readonly AgentJournalRenderItem[],
-  dispatchId: string
+  dispatchId: string,
+  submissions: readonly AgentJournalSubmission[] = []
 ) {
   const task = items.find(
     (item) =>
@@ -90,6 +100,11 @@ export function codexWorkerDispatchJournal(
   })
   return {
     taskFound: task !== undefined,
+    options: task
+      ? submissions.find(
+          (submission) => agentJournalSubmissionKey(submission.clientMessageId) === task.itemId
+        )?.options
+      : undefined,
     turnId: lifecycle?.turnId,
     lifecycle,
     turnItemId: turn?.itemId,
@@ -129,8 +144,8 @@ export function useCodexWorkerDispatchJournal(
     showsPromptSuggestions: false
   })
   const journal = useMemo(
-    () => codexWorkerDispatchJournal(read.state.items, dispatchId),
-    [read.state.items, dispatchId]
+    () => codexWorkerDispatchJournal(read.state.items, dispatchId, read.state.submissions),
+    [read.state.items, dispatchId, read.state.submissions]
   )
   const working =
     read.state.working === true &&

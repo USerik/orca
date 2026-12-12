@@ -39,7 +39,7 @@ export function NativeChatCodexDispatchChildRow({
         block={{
           type: 'subagent-group',
           groupId: rowId,
-          agents: [codexWorkerSubagentEntry(current)]
+          agents: [codexWorkerSubagentEntry(current, journal.options)]
         }}
         onOpenSubagent={
           host
