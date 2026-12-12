@@ -137,6 +137,7 @@ export function useNativeChatTranscriptSlots({
   )
   const workers = useNativeChatWorkers()
   const botChat = useNativeChatInBotChat()
+  const showCodexWorkers = agentName === 'claude' && !botChat && !inSubagentSheet
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const unfoldedForFind = useDeferredValue(botChat && findActive, false)
@@ -243,6 +244,7 @@ export function useNativeChatTranscriptSlots({
       liveReasoningId,
       forkOffer,
       workers,
+      showCodexWorkers,
       leavingTurnKeys,
       botAnswers,
       botChat,
@@ -262,6 +264,7 @@ export function useNativeChatTranscriptSlots({
       leavingTurnKeys,
       usageLimitNoticeDraws,
       workers,
+      showCodexWorkers,
       expandedTurnKeys,
       imageSources,
       forkOffer,

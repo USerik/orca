@@ -24987,6 +24987,9 @@
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
+      },
+      "codexWorkers": {
+        "journalUnavailable": "Open the Codex chat to view its activity."
       }
     },
     "tab": {
